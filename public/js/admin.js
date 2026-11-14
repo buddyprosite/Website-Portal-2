@@ -61,29 +61,79 @@
     mailbox: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     logs: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    signout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
   };
   function icon(name) {
-    return el('span', { html: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICONS[name] + '</svg>' });
+    return el('span', { class: 'ico', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICONS[name] + '</svg>' });
   }
 
-  var TABS = [['rentals', 'Rentals'], ['languages', 'Languages'], ['mailbox', 'Mailbox'], ['settings', 'Settings'], ['logs', 'Logs']];
+  var NAV = [
+    ['Main menu', [['rentals', 'Rentals']]],
+    ['Manage', [['languages', 'Languages'], ['mailbox', 'Mailbox']]],
+    ['System', [['settings', 'Settings'], ['logs', 'Logs']]],
+  ];
+  var TITLES = { rentals: 'Rentals', languages: 'Languages', mailbox: 'Mailbox', settings: 'Settings', logs: 'Logs' };
   var current = 'rentals';
+  var brand = 'Buddy Pro';
+  var menuOpen = false;
+  var menuBtn = null;
+
+  function setMenu(open) {
+    menuOpen = open;
+    $('msheet').classList.toggle('on', open);
+    $('mdim').classList.toggle('on', open);
+    document.body.classList.toggle('menu-open', open);
+    if (menuBtn) {
+      menuBtn.classList.toggle('on', open);
+      menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      menuBtn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    }
+  }
+  function closeMenu() { setMenu(false); }
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMenu(); });
+  window.addEventListener('resize', function () { if (window.innerWidth > 720 && menuOpen) closeMenu(); });
+
+  function logoEl() {
+    return el('span', { class: 'logo', html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L4 14h7l-1 7 9-11h-7l1-7z"/></svg>' });
+  }
+
+  function navItems() {
+    var out = [];
+    NAV.forEach(function (g) {
+      out.push(el('div', { class: 'grp', text: g[0] }));
+      g[1].forEach(function (t) {
+        out.push(el('button', { class: 'nav' + (t[0] === current ? ' on' : ''), type: 'button', 'data-tab': t[0], onclick: function () { closeMenu(); go(t[0]); } }, icon(t[0]), t[1]));
+      });
+    });
+    out.push(el('div', { class: 'grp', text: 'Account' }));
+    out.push(el('button', { class: 'nav out', type: 'button', onclick: function () { closeMenu(); api('/logout', 'POST', {}).then(showLogin); } }, icon('signout'), 'Sign out'));
+    return out;
+  }
 
   function buildShell() {
     var side = $('side');
     side.innerHTML = '';
-    side.appendChild(el('div', { class: 'brand', html: '<span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L4 14h7l-1 7 9-11h-7l1-7z"/></svg></span>' }, el('span', { text: 'Admin' })));
-    TABS.forEach(function (t) {
-      var b = el('button', { class: 'nav' + (t[0] === current ? ' on' : ''), 'data-tab': t[0], onclick: function () { go(t[0]); } }, icon(t[0]), t[1]);
-      side.appendChild(b);
-    });
-    side.appendChild(el('div', { class: 'sp' }));
-    side.appendChild(el('button', { class: 'nav', onclick: function () { api('/logout', 'POST', {}).then(showLogin); } }, 'Sign out'));
+    side.appendChild(el('div', { class: 'brand' }, logoEl(), el('span', { text: brand })));
+    navItems().forEach(function (n) { side.appendChild(n); });
+
+    var mhd = $('mhd');
+    mhd.innerHTML = '';
+    menuBtn = el('button', { class: 'mb', type: 'button', 'aria-label': 'Open menu', 'aria-expanded': 'false', 'aria-controls': 'msheet', onclick: function () { setMenu(!menuOpen); } },
+      el('span', { class: 'ic' }, el('i'), el('i'), el('i')));
+    mhd.appendChild(el('div', { class: 'brand' }, logoEl(), el('span', { id: 'mtitle', text: TITLES[current] })));
+    mhd.appendChild(menuBtn);
+
+    var sheet = $('msheet');
+    sheet.innerHTML = '';
+    navItems().forEach(function (n) { sheet.appendChild(n); });
+    $('mdim').onclick = closeMenu;
   }
 
   function go(tab) {
     current = tab;
     document.querySelectorAll('.nav[data-tab]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === tab); });
+    var mt = $('mtitle');
+    if (mt) mt.textContent = TITLES[tab];
     var v = $('view');
     v.innerHTML = '';
     var s = el('div', { class: 'screen' });
@@ -151,7 +201,7 @@
     var tbody = el('tbody');
     var foot = el('div', { class: 'tfoot' });
     var selCount = el('span', { text: '0 selected' });
-    var allBox = el('input', { type: 'checkbox', 'aria-label': 'Select all' });
+    var selAll = el('button', { class: 'selbtn', type: 'button', 'aria-pressed': 'false', text: 'Select all' });
     var extDays = el('input', { class: 'input', type: 'number', min: '1', max: '3650', value: '30' });
 
     function ids() { return Object.keys(state.sel).filter(function (k) { return state.sel[k]; }).map(Number); }
@@ -193,8 +243,8 @@
         var n = String(i + 1);
         var row;
         tbody.appendChild(row = el('tr', null,
-          el('td', { class: 'ck' }, cb),
           el('td', { class: 'sr', text: n }),
+          el('td', { class: 'ck' }, cb),
           el('td', { class: 'em', 'data-sr': n, text: r.email }),
           el('td', { class: 'ex' }, fmtDate(r.expiresAt), el('span', { class: 'muted', text: left })),
           el('td', { class: 'st' }, el('span', { class: 'badge ' + label, text: label })),
@@ -212,10 +262,15 @@
       var n = ids().length;
       selCount.textContent = n + ' selected';
       var list = visible();
-      allBox.checked = list.length > 0 && list.every(function (r) { return state.sel[r.id]; });
+      var all = list.length > 0 && list.every(function (r) { return state.sel[r.id]; });
+      selAll.textContent = all ? 'Clear all' : 'Select all';
+      selAll.classList.toggle('on', all);
+      selAll.setAttribute('aria-pressed', all ? 'true' : 'false');
     }
-    allBox.addEventListener('change', function () {
-      visible().forEach(function (r) { state.sel[r.id] = allBox.checked; });
+    selAll.addEventListener('click', function () {
+      var list = visible();
+      var all = list.length > 0 && list.every(function (r) { return state.sel[r.id]; });
+      list.forEach(function (r) { state.sel[r.id] = !all; });
       paint();
     });
     function load() { api('/rentals').then(function (d) { state.data = d; paint(); }).catch(fail); }
@@ -237,7 +292,7 @@
       el('button', { class: 'btn ghost sm', text: 'Resume', onclick: function () { doAction('resume', ids()); } }),
       el('button', { class: 'btn danger sm', text: 'Delete', onclick: function () { doAction('delete', ids()); } })));
     root.appendChild(el('div', { class: 'tw' }, el('div', { class: 'sc' }, el('table', { class: 'tbl rt' },
-      el('thead', null, el('tr', null, el('th', { class: 'ck' }, allBox), el('th', { class: 'sr', text: 'Sr no' }), el('th', { text: 'Email' }), el('th', { text: 'Expires' }), el('th', { text: 'Status' }), el('th'))), tbody))));
+      el('thead', null, el('tr', null, el('th', { class: 'sr', text: 'Sr no' }), el('th', { class: 'ck' }, selAll), el('th', { text: 'Email' }), el('th', { text: 'Expires' }), el('th', { text: 'Status' }), el('th'))), tbody))));
     root.appendChild(foot);
     load();
   }
@@ -457,6 +512,7 @@
 
   /* ---------------- login ---------------- */
   function showLogin() {
+    closeMenu();
     $('app').classList.add('hidden');
     $('login').classList.remove('hidden');
     $('apw').value = '';
@@ -481,6 +537,7 @@
   });
   document.querySelectorAll('.year').forEach(function (n) { n.textContent = new Date().getFullYear(); });
   fetch('/api/public').then(function (r) { return r.json(); }).then(function (p) {
+    brand = p.brand;
     document.querySelectorAll('.brandName').forEach(function (n) { n.textContent = p.brand; });
     document.title = p.brand + ' Admin';
   }).catch(function () {});
