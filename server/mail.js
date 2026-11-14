@@ -62,6 +62,7 @@ class Watcher extends EventEmitter {
     this.lastUid = 0;
     this.chain = Promise.resolve();
     this.loopRunning = false;
+    this.paused = false;
     this.wake = null;
     this.lastLoggedErr = '';
     this.lastLoggedAt = 0;
@@ -114,9 +115,25 @@ class Watcher extends EventEmitter {
     });
   }
 
+  pause() {
+    this.paused = true;
+    if (this.client) {
+      try { this.client.close(); } catch { /* ignore */ }
+    }
+  }
+
+  resume() {
+    this.paused = false;
+    if (this.wake) this.wake();
+  }
+
   async loop() {
-    let backoff = 2000;
+    let backoff = 15000;
     while (!this.stopped) {
+      if (this.paused) {
+        await this.wait(1000);
+        continue;
+      }
       const { user, pass } = this.creds();
       if (!user || !pass) {
         this.status.lastError = 'Mailbox not configured';
@@ -125,31 +142,47 @@ class Watcher extends EventEmitter {
       }
       try {
         await this.session(user, pass);
-        backoff = 2000;
+        backoff = 15000;
       } catch (e) {
         this.setErr(e && e.message ? e.message : String(e));
       }
       this.status.connected = false;
       if (this.stopped) break;
-      await this.wait(backoff);
-      backoff = Math.min(backoff * 2, 30000);
+      await this.wait(this.paused ? 1000 : backoff);
+      if (!this.paused) backoff = Math.min(backoff * 2, 5 * 60000);
     }
   }
 
   async session(user, pass) {
+    const { logger, trail } = makeTrail();
     const client = new ImapFlow({
       host: await gmailHost(),
       servername: 'imap.gmail.com',
       port: 993,
       secure: true,
       auth: { user, pass },
-      logger: false,
+      logger,
       disableCompression: true,
+      disableAutoEnable: true,
       maxIdleTime: 4 * 60000,
     });
     client.on('error', (e) => this.setErr(e && e.message ? e.message : String(e)));
     this.client = client;
-    await client.connect();
+    let t;
+    try {
+      await Promise.race([
+        client.connect(),
+        new Promise((_, rej) => {
+          t = setTimeout(() => rej(new Error(`Gmail did not finish the handshake in 30s. Last steps: ${trail.slice(-6).join(' > ') || 'none'}`)), 30000);
+        }),
+      ]);
+    } catch (e) {
+      try { client.close(); } catch { /* ignore */ }
+      this.client = null;
+      throw e;
+    } finally {
+      clearTimeout(t);
+    }
     const lock = await client.getMailboxLock('INBOX');
     let poke;
     try {
@@ -298,21 +331,37 @@ async function networkCheck() {
   return `Network check: ${a}; ${b}.`;
 }
 
-async function testConnection(user, pass) {
-  const r = await testConnectionInner(user, pass);
-  if (!r.ok) r.error = `${r.error}. ${await networkCheck()}`;
-  return r;
-}
-
-async function testConnectionInner(user, pass) {
+function makeTrail() {
   const trail = [];
   const note = (o) => {
     const s = `${o.msg || ''}${o.cmd ? ' ' + o.cmd : ''}`.trim();
     if (s && trail[trail.length - 1] !== s) trail.push(s);
   };
-  const logger = { debug: note, info: note, warn: note, error: note };
+  return { trail, logger: { debug: note, info: note, warn: note, error: note } };
+}
+
+const watcher = new Watcher();
+
+async function testConnection(user, pass) {
+  const saved = watcher.creds();
+  if (watcher.status.connected && user === saved.user && pass === saved.pass) {
+    return { ok: true, note: 'Already connected.' };
+  }
+  watcher.pause();
+  await new Promise((r) => setTimeout(r, 1500));
+  try {
+    const r = await testConnectionInner(user, pass);
+    if (!r.ok) r.error = `${r.error}. ${await networkCheck()}`;
+    return r;
+  } finally {
+    watcher.resume();
+  }
+}
+
+async function testConnectionInner(user, pass) {
+  const { trail, logger } = makeTrail();
   const host = await gmailHost();
-  const client = new ImapFlow({ host, servername: 'imap.gmail.com', port: 993, secure: true, auth: { user, pass }, logger, disableCompression: true });
+  const client = new ImapFlow({ host, servername: 'imap.gmail.com', port: 993, secure: true, auth: { user, pass }, logger, disableCompression: true, disableAutoEnable: true });
   client.on('error', () => {});
   let timer;
   let stage = 'connecting and signing in';
@@ -337,4 +386,4 @@ async function testConnectionInner(user, pass) {
   }
 }
 
-module.exports = { watcher: new Watcher(), testConnection };
+module.exports = { watcher, testConnection };
