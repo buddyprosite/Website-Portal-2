@@ -59,7 +59,7 @@ function tx(fn) {
 
 const DEFAULTS = {
   brand: 'Buddy Pro',
-  window_minutes: '3',
+  window_minutes: '5',
   refresh_seconds: '5',
   keep_minutes: '10',
   expiring_days: '3',
