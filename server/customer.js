@@ -1,6 +1,6 @@
 const express = require('express');
 const crypto = require('crypto');
-const { db, getSetting, getInt, log } = require('./db');
+const { db, getSetting, getInt, log, DEFAULTS } = require('./db');
 const auth = require('./auth');
 const { watcher } = require('./mail');
 const { computeResults } = require('./results');
@@ -64,7 +64,7 @@ setInterval(() => {
 router.get('/public', (req, res) => {
   res.json({
     brand: getSetting('brand'),
-    supportUrl: getSetting('support_url'),
+       supportUrl: getSetting('support_url') || DEFAULTS.support_url,
     supportLabel: getSetting('support_label'),
     refreshSeconds: getInt('refresh_seconds'),
     windowMinutes: getInt('window_minutes'),
