@@ -95,7 +95,7 @@
   function rentalsView(root) {
     var state = { data: null, sel: {}, q: '', status: 'all' };
     var counters = el('div', { class: 'counters' });
-    var tbody = el('tbody');
+    var foot = el('div', { class: 'tfoot' });
     var selCount = el('span', { text: '0 selected' });
     var allBox = el('input', { type: 'checkbox', 'aria-label': 'Select all' });
     var extDays = el('input', { class: 'input', type: 'number', min: '1', max: '3650', value: '30' });
@@ -132,22 +132,25 @@
       });
       var list = visible();
       tbody.innerHTML = '';
-      if (!list.length) tbody.appendChild(el('tr', null, el('td', { class: 'emptyrow', colspan: '5', text: state.data.rentals.length ? 'No rentals match.' : 'No rentals yet. Use Add email or Bulk add.' })));
-      list.forEach(function (r) {
+            if (!list.length) tbody.appendChild(el('tr', { class: 'none' }, el('td', { class: 'emptyrow', colspan: '6', text: state.data.rentals.length ? 'No rentals match.' : 'No rentals yet. Use Add email or Bulk add.' })));
+      list.forEach(function (r, i) {
         var cb = el('input', { type: 'checkbox', 'aria-label': 'Select ' + r.email, onchange: function () { state.sel[r.id] = cb.checked; sync(); } });
         cb.checked = !!state.sel[r.id];
         var label = r.status === 'expired' ? 'expired' : r.expiringSoon ? 'expiring' : r.status;
         var left = r.status === 'expired' ? ' (ended)' : ' (' + r.daysLeft + 'd)';
+        var n = String(i + 1);
         tbody.appendChild(el('tr', null,
-          el('td', null, cb),
-          el('td', { text: r.email }),
-          el('td', null, fmtDate(r.expiresAt), el('span', { class: 'muted', text: left })),
-          el('td', null, el('span', { class: 'badge ' + label, text: label })),
-          el('td', null, el('div', { class: 'acts' },
+          el('td', { class: 'ck' }, cb),
+          el('td', { class: 'sr', text: n }),
+          el('td', { class: 'em', 'data-sr': n, text: r.email }),
+          el('td', { class: 'ex' }, fmtDate(r.expiresAt), el('span', { class: 'muted', text: left })),
+          el('td', { class: 'st' }, el('span', { class: 'badge ' + label, text: label })),
+          el('td', { class: 'ac' }, el('div', { class: 'acts' },
             el('button', { class: 'btn ghost sm', text: 'Extend', onclick: function () { doAction('extend', [r.id]); } }),
             el('button', { class: 'btn ghost sm', text: r.status === 'paused' ? 'Resume' : 'Pause', onclick: function () { doAction(r.status === 'paused' ? 'resume' : 'pause', [r.id]); } }),
             el('button', { class: 'btn danger sm', text: 'Delete', onclick: function () { doAction('delete', [r.id]); } })))));
       });
+      foot.textContent = list.length ? 'Showing ' + list.length + ' of ' + state.data.rentals.length + (list.length > 8 ? '. Scroll for more.' : '') : '';
       sync();
     }
     function sync() {
@@ -177,8 +180,9 @@
       el('button', { class: 'btn ghost sm', text: 'Pause', onclick: function () { doAction('pause', ids()); } }),
       el('button', { class: 'btn ghost sm', text: 'Resume', onclick: function () { doAction('resume', ids()); } }),
       el('button', { class: 'btn danger sm', text: 'Delete', onclick: function () { doAction('delete', ids()); } })));
-    root.appendChild(el('div', { class: 'wrapt' }, el('table', { class: 'tbl' },
-      el('thead', null, el('tr', null, el('th', null, allBox), el('th', { text: 'Email' }), el('th', { text: 'Expires' }), el('th', { text: 'Status' }), el('th'))), tbody)));
+        root.appendChild(el('div', { class: 'tw' }, el('div', { class: 'sc' }, el('table', { class: 'tbl rt' },
+      el('thead', null, el('tr', null, el('th', { class: 'ck' }, allBox), el('th', { class: 'sr', text: 'Sr no' }), el('th', { text: 'Email' }), el('th', { text: 'Expires' }), el('th', { text: 'Status' }), el('th'))), tbody))));
+    root.appendChild(foot);
     load();
   }
 
