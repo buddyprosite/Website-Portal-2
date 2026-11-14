@@ -8,6 +8,7 @@ const { decrypt } = require('./auth');
 const { normalize } = require('./filters');
 
 const RETAIN_MS = 60 * 60000;
+const POLL_MS = Math.min(30000, Math.max(1000, parseInt(process.env.MAIL_POLL_MS, 10) || 3000));
 const EMAIL_RE = /[a-z0-9._%+\-']+@[a-z0-9.\-]+\.[a-z]{2,}/gi;
 const HEADER_RE = /^(to|cc|delivered-to|x-original-to|x-forwarded-to|envelope-to|x-forwarded-for|x-gm-original-to|resent-to):(.*(?:\r?\n[ \t].*)*)/gim;
 
@@ -164,6 +165,7 @@ class Watcher extends EventEmitter {
       logger,
       disableCompression: true,
       disableAutoEnable: true,
+      autoIdleDelay: 1500,
       maxIdleTime: 4 * 60000,
     });
     client.on('error', (e) => this.setErr(e && e.message ? e.message : String(e)));
@@ -193,7 +195,7 @@ class Watcher extends EventEmitter {
       this.status.connectedAt = Date.now();
       const closed = new Promise((res) => client.once('close', res));
       client.on('exists', () => this.queueFetch(client));
-      poke = setInterval(() => this.queueFetch(client), 20000);
+      poke = setInterval(() => this.queueFetch(client), POLL_MS);
       await closed;
     } finally {
       if (poke) clearInterval(poke);
@@ -203,7 +205,21 @@ class Watcher extends EventEmitter {
   }
 
   queueFetch(client) {
-    this.chain = this.chain.then(() => this.fetchNew(client)).catch((e) => this.setErr(e && e.message ? e.message : String(e)));
+    if (this.busy) {
+      this.again = true;
+      return;
+    }
+    this.busy = true;
+    this.chain = this.chain
+      .then(() => this.fetchNew(client))
+      .catch((e) => this.setErr(e && e.message ? e.message : String(e)))
+      .then(() => {
+        this.busy = false;
+        if (this.again) {
+          this.again = false;
+          this.queueFetch(client);
+        }
+      });
   }
 
   async fetchNew(client) {
@@ -250,7 +266,14 @@ class Watcher extends EventEmitter {
   async ingestSource({ uid, date, source }) {
     const parsed = await simpleParser(source);
     const recipients = recipientsFromSource(source, this.own);
-    return this.ingestParsed({ uid, ts: date ? date.getTime() : Date.now(), parsed, recipients });
+    const ts = date ? date.getTime() : Date.now();
+    const msg = this.ingestParsed({ uid, ts, parsed, recipients });
+    const lag = Date.now() - ts;
+    if (msg && lag < 5 * 60000) {
+      const sent = parsed.date ? Math.round((ts - parsed.date.getTime()) / 100) / 10 : null;
+      log('Email read', recipients[0] || '', `Gmail to portal ${Math.round(lag / 100) / 10}s` + (sent !== null ? `, sender to Gmail ${sent}s` : '') + ` | ${msg.subject.slice(0, 60)}`);
+    }
+    return msg;
   }
 
   ingestParsed({ uid, ts, parsed, recipients }) {
