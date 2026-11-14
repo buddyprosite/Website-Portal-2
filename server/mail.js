@@ -1,5 +1,6 @@
 const EventEmitter = require('events');
 const tls = require('tls');
+const dns = require('dns');
 const { ImapFlow } = require('imapflow');
 const { simpleParser } = require('mailparser');
 const { getSetting, log } = require('./db');
@@ -137,7 +138,8 @@ class Watcher extends EventEmitter {
 
   async session(user, pass) {
     const client = new ImapFlow({
-      host: 'imap.gmail.com',
+      host: await gmailHost(),
+      servername: 'imap.gmail.com',
       port: 993,
       secure: true,
       auth: { user, pass },
@@ -268,6 +270,14 @@ class Watcher extends EventEmitter {
   }
 }
 
+async function gmailHost() {
+  try {
+    const ips = await dns.promises.resolve4('imap.gmail.com');
+    if (ips && ips.length) return ips[Math.floor(Math.random() * ips.length)];
+  } catch { /* fall back to the name */ }
+  return 'imap.gmail.com';
+}
+
 function probe(family) {
   return new Promise((resolve) => {
     const t0 = Date.now();
@@ -294,17 +304,28 @@ async function testConnection(user, pass) {
 }
 
 async function testConnectionInner(user, pass) {
-  const client = new ImapFlow({ host: 'imap.gmail.com', port: 993, secure: true, auth: { user, pass }, logger: false });
+  const trail = [];
+  const note = (o) => {
+    const s = `${o.msg || ''}${o.cmd ? ' ' + o.cmd : ''}`.trim();
+    if (s && trail[trail.length - 1] !== s) trail.push(s);
+  };
+  const logger = { debug: note, info: note, warn: note, error: note };
+  const host = await gmailHost();
+  const client = new ImapFlow({ host, servername: 'imap.gmail.com', port: 993, secure: true, auth: { user, pass }, logger });
   client.on('error', () => {});
   let timer;
+  let stage = 'connecting and signing in';
   try {
     await Promise.race([
       (async () => {
         await client.connect();
+        stage = 'opening the inbox';
         const lock = await client.getMailboxLock('INBOX');
         lock.release();
       })(),
-      new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('Timed out after 20s')), 20000); }),
+      new Promise((_, rej) => {
+        timer = setTimeout(() => rej(new Error(`Timed out after 20s while ${stage} (host ${host}). Last steps: ${trail.slice(-6).join(' > ') || 'none'}`)), 20000);
+      }),
     ]);
     return { ok: true };
   } catch (e) {
