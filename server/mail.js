@@ -168,7 +168,9 @@ class Watcher extends EventEmitter {
       autoIdleDelay: 1000,
       maxIdleTime: 4 * 60000,
     });
-    client.on('error', (e) => this.setErr(e && e.message ? e.message : String(e)));
+    const myGen = this.gen;
+    const tail = () => trail.slice(-8).join(' > ') || 'none';
+    client.on('error', (e) => this.setErr(`${e && e.message ? e.message : String(e)}. Last steps: ${tail()}`));
     this.client = client;
     let t;
     try {
@@ -197,6 +199,9 @@ class Watcher extends EventEmitter {
       client.on('exists', () => this.queueFetch(client));
       poke = setInterval(() => this.queueFetch(client), POLL_MS);
       await closed;
+      if (this.gen === myGen && !this.paused && !this.stopped) {
+        throw new Error(`Gmail closed the connection after ${Math.round((Date.now() - this.status.connectedAt) / 1000)}s. Last steps: ${tail()}`);
+      }
     } finally {
       if (poke) clearInterval(poke);
       try { lock.release(); } catch { /* ignore */ }
@@ -358,7 +363,10 @@ function makeTrail() {
   const trail = [];
   const note = (o) => {
     const s = `${o.msg || ''}${o.cmd ? ' ' + o.cmd : ''}`.trim();
-    if (s && trail[trail.length - 1] !== s) trail.push(s);
+    if (s && trail[trail.length - 1] !== s) {
+      trail.push(s);
+      if (trail.length > 30) trail.shift();
+    }
   };
   return { trail, logger: { debug: note, info: note, warn: note, error: note } };
 }
