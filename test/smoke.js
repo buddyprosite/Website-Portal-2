@@ -89,7 +89,7 @@ async function main() {
     const w = await cust('/api/watch', { json: { email: 'TEST1@buddy.site ' } });
     ok(w.body.state === 'live', 'watch is live');
     const keys = w.body.results.map((r) => r.option);
-    ok(w.body.results.length === 2, 'two result cards (code + reset link), got ' + w.body.results.length + ': ' + keys.join(', '));
+    ok(w.body.results.length === 3, 'three cards: two sign-in codes and a reset link, newest first, got ' + w.body.results.length + ': ' + keys.join(', '));
     const code = w.body.results.find((r) => r.shows === 'code');
     ok(code && code.value === '7766', 'newest code wins and sender filter blocks spoof (got ' + (code && code.value) + ')');
     const link = w.body.results.find((r) => r.shows === 'link');
@@ -129,7 +129,7 @@ async function main() {
     reader.cancel().catch(() => {});
 
     console.log('settings and logs');
-    ok((await admin('/admin/api/settings', { method: 'PUT', json: { windowMinutes: 9, refreshSeconds: 5, keepMinutes: 10, expiringDays: 3 } })).status === 400, 'window above 4 minutes rejected');
+    ok((await admin('/admin/api/settings', { method: 'PUT', json: { windowMinutes: 11, refreshSeconds: 5, keepMinutes: 10, expiringDays: 3 } })).status === 400, 'window above 10 minutes rejected');
     ok((await admin('/admin/api/settings', { method: 'PUT', json: { windowMinutes: 2, refreshSeconds: 7, keepMinutes: 1, expiringDays: 3 } })).body.ok, 'settings saved');
     const pubj = (await anon('/api/public')).body;
     ok(pubj.refreshSeconds === 7 && pubj.windowMinutes === 2, 'public settings reflect change');
