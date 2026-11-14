@@ -57,6 +57,7 @@ class Watcher extends EventEmitter {
   constructor() {
     super();
     this.cache = new Map();
+    this.seen = [];
     this.client = null;
     this.stopped = false;
     this.gen = 0;
@@ -284,7 +285,10 @@ class Watcher extends EventEmitter {
   ingestParsed({ uid, ts, parsed, recipients }) {
     const from = (parsed.from && parsed.from.value ? parsed.from.value.map((v) => v.address).join(' ') : '').toLowerCase();
     const sf = String(getSetting('sender_filter') || '').toLowerCase().trim();
-    if (sf && !from.includes(sf)) return null;
+    const kept = !(sf && !from.includes(sf));
+    this.seen.push({ ts, from, to: recipients, subject: String(parsed.subject || ''), kept });
+    if (this.seen.length > 60) this.seen.shift();
+    if (!kept) return null;
     const htmlText = htmlToText(parsed.html || '');
     const text = (parsed.text || htmlText || '').slice(0, 20000);
     const msg = {
