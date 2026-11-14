@@ -8,7 +8,7 @@ const { decrypt } = require('./auth');
 const { normalize } = require('./filters');
 
 const RETAIN_MS = 60 * 60000;
-const POLL_MS = Math.min(30000, Math.max(1000, parseInt(process.env.MAIL_POLL_MS, 10) || 3000));
+const POLL_MS = Math.min(30000, Math.max(1000, parseInt(process.env.MAIL_POLL_MS, 10) || 10000));
 const EMAIL_RE = /[a-z0-9._%+\-']+@[a-z0-9.\-]+\.[a-z]{2,}/gi;
 const HEADER_RE = /^(to|cc|delivered-to|x-original-to|x-forwarded-to|envelope-to|x-forwarded-for|x-gm-original-to|resent-to):(.*(?:\r?\n[ \t].*)*)/gim;
 
@@ -129,7 +129,7 @@ class Watcher extends EventEmitter {
   }
 
   async loop() {
-    let backoff = 15000;
+    let backoff = 5000;
     while (!this.stopped) {
       if (this.paused) {
         await this.wait(1000);
@@ -143,7 +143,7 @@ class Watcher extends EventEmitter {
       }
       try {
         await this.session(user, pass);
-        backoff = 15000;
+        backoff = 5000;
       } catch (e) {
         this.setErr(e && e.message ? e.message : String(e));
       }
@@ -165,7 +165,7 @@ class Watcher extends EventEmitter {
       logger,
       disableCompression: true,
       disableAutoEnable: true,
-      autoIdleDelay: 1500,
+      autoIdleDelay: 1000,
       maxIdleTime: 4 * 60000,
     });
     client.on('error', (e) => this.setErr(e && e.message ? e.message : String(e)));
