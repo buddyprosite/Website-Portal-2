@@ -1,6 +1,7 @@
 const { db } = require('./db');
 const { normalize, matches, extractCode, extractLink } = require('./filters');
 
+const MAX_PER_TYPE = 5;
 let compiled = null;
 
 function invalidate() {
@@ -43,16 +44,18 @@ function computeResults(watcher, email, windowMin) {
     .messagesFor(email)
     .filter((m) => m.ts >= cutoff)
     .sort((a, b) => b.ts - a.ts);
-  const best = new Map();
+   const out = [];
+  const count = new Map();
   for (const m of msgs) {
     const f = filters.find((x) => matches(m, x));
     if (!f) continue;
-    if (best.has(f.key)) continue;
+    if ((count.get(f.key) || 0) >= MAX_PER_TYPE) continue;
     let value = null;
     if (f.shows === 'code') value = extractCode(m) || extractCode({ text: m.htmlText });
     else value = extractLink(m, f.hint);
     if (!value) continue;
-    best.set(f.key, {
+    count.set(f.key, (count.get(f.key) || 0) + 1);
+    out.push({
       id: m.uid + ':' + f.key,
       key: f.key,
       option: f.option,
@@ -62,7 +65,7 @@ function computeResults(watcher, email, windowMin) {
       expiresAt: m.ts + windowMs,
     });
   }
-  return [...best.values()].sort((a, b) => b.ts - a.ts);
+  return out.sort((a, b) => b.ts - a.ts);
 }
 
 module.exports = { computeResults, isMatched, invalidate };
