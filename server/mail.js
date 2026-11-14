@@ -144,6 +144,7 @@ class Watcher extends EventEmitter {
       secure: true,
       auth: { user, pass },
       logger: false,
+      disableCompression: true,
       maxIdleTime: 4 * 60000,
     });
     client.on('error', (e) => this.setErr(e && e.message ? e.message : String(e)));
@@ -311,7 +312,7 @@ async function testConnectionInner(user, pass) {
   };
   const logger = { debug: note, info: note, warn: note, error: note };
   const host = await gmailHost();
-  const client = new ImapFlow({ host, servername: 'imap.gmail.com', port: 993, secure: true, auth: { user, pass }, logger });
+  const client = new ImapFlow({ host, servername: 'imap.gmail.com', port: 993, secure: true, auth: { user, pass }, logger, disableCompression: true });
   client.on('error', () => {});
   let timer;
   let stage = 'connecting and signing in';
