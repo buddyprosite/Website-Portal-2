@@ -88,13 +88,67 @@
     v.innerHTML = '';
     var s = el('div', { class: 'screen' });
     v.appendChild(s);
-    views[tab](s);
+    try {
+      views[tab](s);
+    } catch (e) {
+      s.appendChild(el('div', { class: 'panel' }, el('h3', { text: 'This page could not load' }), el('p', { text: 'Error: ' + e.message })));
+      toast('This page could not load: ' + e.message, true);
+    }
+  }
+
+  /* ---------------- welcome banner ---------------- */
+  function greeting() {
+    var h = new Date().getHours();
+    if (h >= 5 && h < 12) return 'Good morning';
+    if (h >= 12 && h < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  function countUp(node, to) {
+    var from = parseInt(node.textContent, 10) || 0;
+    if (from === to) { node.textContent = String(to); return; }
+    var t0 = Date.now();
+    var timer = setInterval(function () {
+      var p = Math.min(1, (Date.now() - t0) / 600);
+      node.textContent = String(Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3))));
+      if (p >= 1) clearInterval(timer);
+    }, 30);
+  }
+
+  function welcomeBanner(root) {
+    var sum = el('p', { class: 'wsum', text: 'Loading your rentals.' });
+    var mailText = el('span', { text: 'Checking mailbox' });
+    var mail = el('span', { class: 'wstat' }, el('i', { class: 'dot' }), mailText);
+    var today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+    root.appendChild(el('div', { class: 'welcome' },
+      el('div', { class: 'wtext' },
+        el('span', { class: 'tagp', text: 'ADMIN DASHBOARD' }),
+        el('h1', { text: greeting() + ', welcome back' }),
+        sum),
+      el('div', { class: 'wside' }, el('div', { class: 'wdate', text: today }), mail)));
+    api('/mailbox').then(function (d) {
+      var on = d.status && d.status.connected;
+      mail.className = 'wstat ' + (on ? 'ok' : 'bad');
+      mailText.textContent = on ? 'Mailbox connected' : 'Mailbox not connected';
+    }).catch(function () { mailText.textContent = 'Mailbox status unknown'; });
+    return function (c) {
+      var need = c.expiring + c.expired;
+      sum.textContent = c.total + (c.total === 1 ? ' rental' : ' rentals') + ' in total. ' +
+        (need ? need + (need === 1 ? ' needs' : ' need') + ' your attention.' : 'Everything is up to date.');
+    };
   }
 
   /* ---------------- rentals ---------------- */
   function rentalsView(root) {
     var state = { data: null, sel: {}, q: '', status: 'all' };
     var counters = el('div', { class: 'counters' });
+    var nums = {};
+    [['active', 'Active', 'a'], ['expiring', 'Expiring soon', 'w'], ['expired', 'Expired', 'x'], ['paused', 'Paused', '']].forEach(function (x) {
+      nums[x[0]] = el('b', { text: '0' });
+      counters.appendChild(el('div', { class: 'counter ' + x[2] }, nums[x[0]], el('span', { text: x[1] })));
+    });
+    var firstPaint = true;
+    var tbody = el('tbody');
     var foot = el('div', { class: 'tfoot' });
     var selCount = el('span', { text: '0 selected' });
     var allBox = el('input', { type: 'checkbox', 'aria-label': 'Select all' });
@@ -126,20 +180,19 @@
 
     function paint() {
       var c = state.data.counts;
-      counters.innerHTML = '';
-      [['Active', c.active, 'a'], ['Expiring soon', c.expiring, 'w'], ['Expired', c.expired, 'x'], ['Paused', c.paused, '']].forEach(function (x) {
-        counters.appendChild(el('div', { class: 'counter ' + x[2] }, el('b', { text: String(x[1]) }), el('span', { text: x[0] })));
-      });
+      ['active', 'expiring', 'expired', 'paused'].forEach(function (k) { countUp(nums[k], c[k]); });
+      setSummary(c);
       var list = visible();
       tbody.innerHTML = '';
-            if (!list.length) tbody.appendChild(el('tr', { class: 'none' }, el('td', { class: 'emptyrow', colspan: '6', text: state.data.rentals.length ? 'No rentals match.' : 'No rentals yet. Use Add email or Bulk add.' })));
+      if (!list.length) tbody.appendChild(el('tr', { class: 'none' }, el('td', { class: 'emptyrow', colspan: '6', text: state.data.rentals.length ? 'No rentals match.' : 'No rentals yet. Use Add email or Bulk add.' })));
       list.forEach(function (r, i) {
         var cb = el('input', { type: 'checkbox', 'aria-label': 'Select ' + r.email, onchange: function () { state.sel[r.id] = cb.checked; sync(); } });
         cb.checked = !!state.sel[r.id];
         var label = r.status === 'expired' ? 'expired' : r.expiringSoon ? 'expiring' : r.status;
         var left = r.status === 'expired' ? ' (ended)' : ' (' + r.daysLeft + 'd)';
         var n = String(i + 1);
-        tbody.appendChild(el('tr', null,
+        var row;
+        tbody.appendChild(row = el('tr', null,
           el('td', { class: 'ck' }, cb),
           el('td', { class: 'sr', text: n }),
           el('td', { class: 'em', 'data-sr': n, text: r.email }),
@@ -149,7 +202,9 @@
             el('button', { class: 'btn ghost sm', text: 'Extend', onclick: function () { doAction('extend', [r.id]); } }),
             el('button', { class: 'btn ghost sm', text: r.status === 'paused' ? 'Resume' : 'Pause', onclick: function () { doAction(r.status === 'paused' ? 'resume' : 'pause', [r.id]); } }),
             el('button', { class: 'btn danger sm', text: 'Delete', onclick: function () { doAction('delete', [r.id]); } })))));
+        if (firstPaint) row.style.animationDelay = Math.min(i, 12) * 40 + 'ms';
       });
+      firstPaint = false;
       foot.textContent = list.length ? 'Showing ' + list.length + ' of ' + state.data.rentals.length + (list.length > 8 ? '. Scroll for more.' : '') : '';
       sync();
     }
@@ -170,6 +225,7 @@
       el('option', { value: 'all', text: 'All' }), el('option', { value: 'active', text: 'Active' }), el('option', { value: 'expiring', text: 'Expiring soon' }),
       el('option', { value: 'expired', text: 'Expired' }), el('option', { value: 'paused', text: 'Paused' }));
 
+    var setSummary = welcomeBanner(root);
     root.appendChild(el('div', { class: 'pt' }, el('h2', { text: 'Rentals' })));
     root.appendChild(counters);
     root.appendChild(el('div', { class: 'bar2' }, search, statusSel,
@@ -180,7 +236,7 @@
       el('button', { class: 'btn ghost sm', text: 'Pause', onclick: function () { doAction('pause', ids()); } }),
       el('button', { class: 'btn ghost sm', text: 'Resume', onclick: function () { doAction('resume', ids()); } }),
       el('button', { class: 'btn danger sm', text: 'Delete', onclick: function () { doAction('delete', ids()); } })));
-        root.appendChild(el('div', { class: 'tw' }, el('div', { class: 'sc' }, el('table', { class: 'tbl rt' },
+    root.appendChild(el('div', { class: 'tw' }, el('div', { class: 'sc' }, el('table', { class: 'tbl rt' },
       el('thead', null, el('tr', null, el('th', { class: 'ck' }, allBox), el('th', { class: 'sr', text: 'Sr no' }), el('th', { text: 'Email' }), el('th', { text: 'Expires' }), el('th', { text: 'Status' }), el('th'))), tbody))));
     root.appendChild(foot);
     load();
@@ -415,7 +471,13 @@
   $('loginForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
     $('loginErr').textContent = '';
-    api('/login', 'POST', { password: $('apw').value }).then(showApp).catch(function (e) { $('loginErr').textContent = e.message; });
+    api('/login', 'POST', { password: $('apw').value }).then(showApp, function (e) {
+      $('loginErr').textContent = e.message;
+      var f = $('loginForm');
+      f.classList.remove('shake');
+      void f.offsetWidth;
+      f.classList.add('shake');
+    });
   });
   document.querySelectorAll('.year').forEach(function (n) { n.textContent = new Date().getFullYear(); });
   fetch('/api/public').then(function (r) { return r.json(); }).then(function (p) {
