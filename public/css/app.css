@@ -407,3 +407,10 @@ input[type=checkbox]:hover{border-color:#a78bfa}
 input[type=checkbox]:checked{background:#7c3aed;border-color:#7c3aed}
 input[type=checkbox]:checked::after{content:"";width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
 input[type=checkbox]:focus-visible{outline:2px solid #a78bfa;outline-offset:2px}
+
+/* keep the Select all button and every checkbox on one straight vertical line */
+.rt th.ck,.rt td.ck{text-align:center}
+.rt td.ck input[type=checkbox]{margin:0}
+@media (max-width:720px){
+  .rt td.ck,.rt td.sr{width:auto}
+}
