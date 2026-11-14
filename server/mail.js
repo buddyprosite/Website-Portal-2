@@ -1,4 +1,5 @@
 const EventEmitter = require('events');
+const tls = require('tls');
 const { ImapFlow } = require('imapflow');
 const { simpleParser } = require('mailparser');
 const { getSetting, log } = require('./db');
@@ -267,7 +268,32 @@ class Watcher extends EventEmitter {
   }
 }
 
+function probe(family) {
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    let done = false;
+    const fin = (msg) => { if (!done) { done = true; resolve(msg); } };
+    const s = tls.connect({ host: 'imap.gmail.com', port: 993, family, servername: 'imap.gmail.com', timeout: 8000 }, () => {
+      s.once('data', () => { fin(`IPv${family} ok (${Date.now() - t0}ms)`); s.destroy(); });
+      setTimeout(() => { fin(`IPv${family} connected but Gmail sent no greeting`); s.destroy(); }, 5000);
+    });
+    s.on('timeout', () => { fin(`IPv${family} timed out`); s.destroy(); });
+    s.on('error', (e) => fin(`IPv${family} error ${e.code || e.message}`));
+  });
+}
+
+async function networkCheck() {
+  const [a, b] = await Promise.all([probe(4), probe(6)]);
+  return `Network check: ${a}; ${b}.`;
+}
+
 async function testConnection(user, pass) {
+  const r = await testConnectionInner(user, pass);
+  if (!r.ok) r.error = `${r.error}. ${await networkCheck()}`;
+  return r;
+}
+
+async function testConnectionInner(user, pass) {
   const client = new ImapFlow({ host: 'imap.gmail.com', port: 993, secure: true, auth: { user, pass }, logger: false });
   client.on('error', () => {});
   let timer;
