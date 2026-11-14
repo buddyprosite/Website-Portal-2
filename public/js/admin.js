@@ -341,7 +341,7 @@
     f.brand = el('input', { class: 'input', maxlength: '40' });
     f.supportLabel = el('input', { class: 'input', maxlength: '40' });
     f.supportUrl = el('input', { class: 'input', placeholder: 'https://t.me/yourhandle' });
-    var w = num('windowMinutes', 'Show emails from the last (minutes, 1 to 4)', 1, 4);
+    var w = num('windowMinutes', 'Show emails from the last (minutes, 1 to 10)', 1, 10);
     var r = num('refreshSeconds', 'Customer page refreshes every (seconds, 2 to 60)', 2, 60);
     var k = num('keepMinutes', 'Keep fetching for (minutes, then ask the customer to tap Check)', 1, 240);
     var e = num('expiringDays', 'Mark rentals as expiring soon within (days)', 1, 60);
