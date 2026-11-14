@@ -1,3 +1,4 @@
+require('dns').setDefaultResultOrder('ipv4first');
 const express = require('express');
 const helmet = require('helmet');
 const path = require('path');
