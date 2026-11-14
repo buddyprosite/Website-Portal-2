@@ -400,3 +400,10 @@ body.menu-open{overflow:hidden}
   .rt td.st{justify-self:end}
   .selbtn{padding:3px 9px}
 }
+
+/* dark checkboxes that match the theme */
+input[type=checkbox]{-webkit-appearance:none;appearance:none;width:16px;height:16px;border-radius:5px;border:1.5px solid #6b5fa0;background:rgba(10,8,22,.85);cursor:pointer;display:inline-grid;place-content:center;vertical-align:middle;transition:background .15s,border-color .15s}
+input[type=checkbox]:hover{border-color:#a78bfa}
+input[type=checkbox]:checked{background:#7c3aed;border-color:#7c3aed}
+input[type=checkbox]:checked::after{content:"";width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
+input[type=checkbox]:focus-visible{outline:2px solid #a78bfa;outline-offset:2px}
