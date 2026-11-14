@@ -11,6 +11,7 @@
   var endAt = 0;
   var cards = {};
   var skew = 0;
+  var firstLoad = true;
 
   function api(path, opts) {
     opts = opts || {};
@@ -39,6 +40,10 @@
       $('support').href = p.supportUrl;
       $('supportLabel').textContent = p.supportLabel || 'Support';
       $('support').classList.remove('hidden');
+      var tg = /t\.me\/([A-Za-z0-9_]+)/i.exec(p.supportUrl);
+      $('ownerBtn').href = p.supportUrl;
+      $('ownerLabel').textContent = tg ? '@' + tg[1] : (p.supportLabel || 'Support');
+      $('ownerRow').classList.remove('hidden');
     }
     $('hint').textContent = 'Enter the account email. Details from the last ' + p.windowMinutes + ' minute' + (p.windowMinutes === 1 ? '' : 's') + ' are shown automatically.';
   }
@@ -83,18 +88,33 @@
     var lb = document.createElement('div');
     lb.className = 'lb';
     lb.textContent = r.option;
+    if (!firstLoad) {
+      var tag = document.createElement('span');
+      tag.className = 'newtag';
+      tag.textContent = 'NEW';
+      lb.appendChild(tag);
+      setTimeout(function () { tag.remove(); }, 5000);
+    }
     left.appendChild(lb);
     var acts = document.createElement('div');
     acts.className = 'acts';
     if (r.shows === 'code') {
       var code = document.createElement('div');
       code.className = 'code';
-      code.textContent = r.value;
+      r.value.split('').forEach(function (ch, i) {
+        var s = document.createElement('span');
+        s.className = 'ch';
+        s.textContent = ch;
+        s.style.animationDelay = (i * 70 + 120) + 'ms';
+        code.appendChild(s);
+      });
       left.appendChild(code);
       acts.appendChild(button('Copy code', ICON_COPY, function (b) { copyText(r.value, b, 'Copy code'); }));
     } else {
       acts.appendChild(button('Copy link', ICON_COPY, function (b) { copyText(r.value, b, 'Copy link'); }));
-      acts.appendChild(button('Open', ICON_OPEN, function () { window.open(r.value, '_blank', 'noopener,noreferrer'); }));
+      var openBtn = button('Open', ICON_OPEN, function () { window.open(r.value, '_blank', 'noopener,noreferrer'); });
+      if (!firstLoad) openBtn.classList.add('attn');
+      acts.appendChild(openBtn);
     }
     var meta = document.createElement('div');
     meta.className = 'muted sm';
@@ -191,6 +211,7 @@
       setStatus('live', 'Live, refreshing every ' + snap.refreshSeconds + 's');
       $('checkErr').textContent = '';
       render(snap);
+      firstLoad = false;
       if (snap.mailOk === false) setStatus('warn', 'Reconnecting to mailbox...');
       return;
     }
@@ -242,6 +263,7 @@
     $('checkErr').textContent = '';
     stopWatching();
     clearCards();
+    firstLoad = true;
     setStatus('warn', 'Checking...');
     api('/api/watch', { body: { email: email } }).then(function (j) {
       $('checkBtn').disabled = false;
