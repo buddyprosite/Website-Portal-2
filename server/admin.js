@@ -6,7 +6,7 @@ const { invalidate, isMatched } = require('./results');
 
 const router = express.Router();
 const DAY = 86400000;
-const MAX_WINDOW = 4;
+const MAX_WINDOW = 10;
 const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 router.post('/login', auth.loginHandler('admin'));
