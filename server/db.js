@@ -63,7 +63,7 @@ const DEFAULTS = {
   refresh_seconds: '5',
   keep_minutes: '10',
   expiring_days: '3',
-  support_url: '',
+  support_url: 'https://t.me/buddynfpro',
   support_label: 'Support',
   sender_filter: 'netflix',
   gmail_user: '',
