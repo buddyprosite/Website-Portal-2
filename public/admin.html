@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Admin</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<div id="login" class="page hidden">
+  <header class="hd">
+    <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L4 14h7l-1 7 9-11h-7l1-7z"/></svg></span><span class="brandName">Buddy Pro</span><span class="tag">Admin</span></div>
+  </header>
+  <main class="main center">
+    <form class="box gate" id="loginForm">
+      <h2 class="gtitle">Admin login</h2>
+      <input class="input" id="apw" type="password" placeholder="Admin password" autocomplete="current-password" required>
+      <div class="err" id="loginErr"></div>
+      <button class="btn block" type="submit">Sign in</button>
+    </form>
+  </main>
+  <footer class="ft">&copy; <span class="year"></span> <span class="brandName">Buddy Pro</span>. Admin panel.</footer>
+</div>
+
+<div id="app" class="shell hidden">
+  <nav class="side" id="side"></nav>
+  <div class="content"><div id="view"></div></div>
+</div>
+<div class="toasts" id="toasts"></div>
+<script src="/js/admin.js"></script>
+</body>
+</html>

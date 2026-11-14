@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Access Portal</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<div class="splash" id="splash">
+  <span class="logo lg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L4 14h7l-1 7 9-11h-7l1-7z"/></svg></span>
+  <h1 class="brandName">Buddy Pro</h1>
+  <div class="sub">LOADING SECURE MODULES...</div>
+</div>
+
+<div class="page">
+  <header class="hd">
+    <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L4 14h7l-1 7 9-11h-7l1-7z"/></svg></span><span class="brandName">Buddy Pro</span><span class="tag">Access Portal</span></div>
+    <a class="btn ghost sm hidden" id="support" target="_blank" rel="noopener noreferrer"><span id="supportLabel">Support</span></a>
+  </header>
+
+  <main class="main">
+    <section id="gate" class="screen center hidden">
+      <span class="logo lg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L4 14h7l-1 7 9-11h-7l1-7z"/></svg></span>
+      <h2 class="gtitle">Welcome to <span class="brandName">Buddy Pro</span></h2>
+      <p class="muted">Enter the access password to continue.</p>
+      <form class="box gate" id="gateForm">
+        <div class="cap">SECURE ACCESS</div>
+        <input class="input" id="pw" type="password" placeholder="Password" autocomplete="current-password" required>
+        <div class="err" id="gateErr"></div>
+        <button class="btn block" type="submit" id="gateBtn">Continue</button>
+      </form>
+    </section>
+
+    <section id="access" class="screen hidden">
+      <div class="top">
+        <h2>Access details</h2>
+        <div class="status" id="status"><span class="dot"></span><span id="statusText">Not checking</span></div>
+      </div>
+      <form class="row" id="checkForm">
+        <input class="input" id="email" type="email" inputmode="email" placeholder="name@yourdomain.com" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+        <button class="btn" type="submit" id="checkBtn">Check</button>
+      </form>
+      <div class="hint" id="hint">Enter the account email. Details from the last few minutes are shown automatically.</div>
+      <div class="err" id="checkErr"></div>
+      <div class="results" id="results"></div>
+    </section>
+  </main>
+
+  <footer class="ft">
+    <div>&copy; <span id="year"></span> <span class="brandName">Buddy Pro</span>. All rights reserved.</div>
+    <div>Not affiliated with Netflix, Inc.</div>
+  </footer>
+</div>
+<script src="/js/customer.js"></script>
+</body>
+</html>

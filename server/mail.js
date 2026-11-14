@@ -1,0 +1,292 @@
+const EventEmitter = require('events');
+const { ImapFlow } = require('imapflow');
+const { simpleParser } = require('mailparser');
+const { getSetting, log } = require('./db');
+const { decrypt } = require('./auth');
+const { normalize } = require('./filters');
+
+const RETAIN_MS = 60 * 60000;
+const EMAIL_RE = /[a-z0-9._%+\-']+@[a-z0-9.\-]+\.[a-z]{2,}/gi;
+const HEADER_RE = /^(to|cc|delivered-to|x-original-to|x-forwarded-to|envelope-to|x-forwarded-for|x-gm-original-to|resent-to):(.*(?:\r?\n[ \t].*)*)/gim;
+
+function htmlToText(html) {
+  return String(html || '')
+    .replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<(br|\/p|\/div|\/tr|\/li|\/h\d|\/table)[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s*\n+/g, '\n')
+    .trim();
+}
+
+function extractLinks(html, text) {
+  const out = new Set();
+  const dec = (s) => s.replace(/&amp;/g, '&').replace(/&#x3d;/gi, '=').replace(/&#61;/g, '=');
+  const re = /href\s*=\s*["']([^"']+)["']/gi;
+  let m;
+  while ((m = re.exec(html || ''))) if (/^https?:\/\//i.test(m[1])) out.add(dec(m[1]));
+  const re2 = /https?:\/\/[^\s<>"')\]]+/g;
+  while ((m = re2.exec(text || ''))) out.add(dec(m[0]).replace(/[.,;]+$/, ''));
+  return [...out].slice(0, 60);
+}
+
+function recipientsFromSource(source, ownAddress) {
+  const idx = source.indexOf('\r\n\r\n');
+  const head = source.toString('utf8', 0, idx > 0 ? idx : Math.min(source.length, 20000));
+  const set = new Set();
+  let m;
+  HEADER_RE.lastIndex = 0;
+  while ((m = HEADER_RE.exec(head))) {
+    const found = m[2].match(EMAIL_RE) || [];
+    found.forEach((a) => set.add(a.toLowerCase()));
+  }
+  if (ownAddress) set.delete(String(ownAddress).toLowerCase());
+  return [...set];
+}
+
+class Watcher extends EventEmitter {
+  constructor() {
+    super();
+    this.cache = new Map();
+    this.client = null;
+    this.stopped = false;
+    this.gen = 0;
+    this.lastUid = 0;
+    this.chain = Promise.resolve();
+    this.loopRunning = false;
+    this.wake = null;
+    this.lastLoggedErr = '';
+    this.lastLoggedAt = 0;
+    this.status = { connected: false, lastError: '', lastMessageAt: 0, connectedAt: 0 };
+    setInterval(() => this.prune(), 60000).unref();
+  }
+
+  creds() {
+    const user = getSetting('gmail_user') || process.env.GMAIL_USER || '';
+    const pass = decrypt(getSetting('gmail_pass_enc')) || process.env.GMAIL_APP_PASSWORD || '';
+    return { user, pass };
+  }
+
+  setErr(msg) {
+    this.status.lastError = msg;
+    const now = Date.now();
+    if (msg !== this.lastLoggedErr || now - this.lastLoggedAt > 10 * 60000) {
+      log('Mailbox error', null, String(msg).slice(0, 300));
+      this.lastLoggedErr = msg;
+      this.lastLoggedAt = now;
+    }
+  }
+
+  start() {
+    if (this.loopRunning) return;
+    this.loopRunning = true;
+    this.loop();
+  }
+
+  stop() {
+    this.stopped = true;
+    this.restart();
+  }
+
+  restart() {
+    this.gen++;
+    this.status.connected = false;
+    this.cache.clear();
+    this.lastUid = 0;
+    if (this.client) {
+      try { this.client.close(); } catch { /* ignore */ }
+    }
+    if (this.wake) this.wake();
+  }
+
+  wait(ms) {
+    return new Promise((resolve) => {
+      const t = setTimeout(resolve, ms);
+      this.wake = () => { clearTimeout(t); resolve(); };
+    });
+  }
+
+  async loop() {
+    let backoff = 2000;
+    while (!this.stopped) {
+      const { user, pass } = this.creds();
+      if (!user || !pass) {
+        this.status.lastError = 'Mailbox not configured';
+        await this.wait(5000);
+        continue;
+      }
+      try {
+        await this.session(user, pass);
+        backoff = 2000;
+      } catch (e) {
+        this.setErr(e && e.message ? e.message : String(e));
+      }
+      this.status.connected = false;
+      if (this.stopped) break;
+      await this.wait(backoff);
+      backoff = Math.min(backoff * 2, 30000);
+    }
+  }
+
+  async session(user, pass) {
+    const client = new ImapFlow({
+      host: 'imap.gmail.com',
+      port: 993,
+      secure: true,
+      auth: { user, pass },
+      logger: false,
+      maxIdleTime: 4 * 60000,
+    });
+    client.on('error', (e) => this.setErr(e && e.message ? e.message : String(e)));
+    this.client = client;
+    await client.connect();
+    const lock = await client.getMailboxLock('INBOX');
+    let poke;
+    try {
+      this.own = user;
+      await this.backfill(client);
+      this.status.connected = true;
+      this.status.lastError = '';
+      this.status.connectedAt = Date.now();
+      const closed = new Promise((res) => client.once('close', res));
+      client.on('exists', () => this.queueFetch(client));
+      poke = setInterval(() => this.queueFetch(client), 20000);
+      await closed;
+    } finally {
+      if (poke) clearInterval(poke);
+      try { lock.release(); } catch { /* ignore */ }
+      this.client = null;
+    }
+  }
+
+  queueFetch(client) {
+    this.chain = this.chain.then(() => this.fetchNew(client)).catch((e) => this.setErr(e && e.message ? e.message : String(e)));
+  }
+
+  async fetchNew(client) {
+    if (!client.usable) return;
+    const uids = [];
+    for await (const m of client.fetch(`${this.lastUid + 1}:*`, { uid: true }, { uid: true })) {
+      if (m.uid > this.lastUid) uids.push(m.uid);
+    }
+    if (!uids.length) return;
+    await this.fetchAndIngest(client, uids);
+  }
+
+  async fetchAndIngest(client, uids) {
+    const batch = [];
+    for await (const m of client.fetch(uids.join(','), { uid: true, internalDate: true, source: true }, { uid: true })) {
+      batch.push({ uid: m.uid, date: m.internalDate, source: m.source });
+    }
+    batch.sort((a, b) => a.uid - b.uid);
+    for (const b of batch) {
+      this.lastUid = Math.max(this.lastUid, b.uid);
+      try {
+        await this.ingestSource(b);
+      } catch (e) {
+        this.setErr('Could not read an email: ' + e.message);
+      }
+    }
+  }
+
+  async backfill(client) {
+    const since = new Date(Date.now() - 86400000);
+    let uids = (await client.search({ since }, { uid: true })) || [];
+    uids.sort((a, b) => a - b);
+    uids = uids.slice(-400);
+    const top = client.mailbox && client.mailbox.uidNext ? client.mailbox.uidNext - 1 : 0;
+    this.lastUid = Math.max(top, uids.length ? uids[uids.length - 1] : 0);
+    if (!uids.length) return;
+    const recent = [];
+    for await (const m of client.fetch(uids.join(','), { uid: true, internalDate: true }, { uid: true })) {
+      if (m.internalDate && m.internalDate.getTime() >= Date.now() - RETAIN_MS) recent.push(m.uid);
+    }
+    if (recent.length) await this.fetchAndIngest(client, recent);
+  }
+
+  async ingestSource({ uid, date, source }) {
+    const parsed = await simpleParser(source);
+    const recipients = recipientsFromSource(source, this.own);
+    return this.ingestParsed({ uid, ts: date ? date.getTime() : Date.now(), parsed, recipients });
+  }
+
+  ingestParsed({ uid, ts, parsed, recipients }) {
+    const from = (parsed.from && parsed.from.value ? parsed.from.value.map((v) => v.address).join(' ') : '').toLowerCase();
+    const sf = String(getSetting('sender_filter') || '').toLowerCase().trim();
+    if (sf && !from.includes(sf)) return null;
+    const htmlText = htmlToText(parsed.html || '');
+    const text = (parsed.text || htmlText || '').slice(0, 20000);
+    const msg = {
+      uid,
+      ts,
+      from,
+      recipients,
+      subject: String(parsed.subject || ''),
+      subjectN: normalize(parsed.subject || ''),
+      bodyN: normalize((parsed.text || '') + ' ' + htmlText).slice(0, 40000),
+      text,
+      htmlText: htmlText.slice(0, 20000),
+      links: extractLinks(parsed.html || '', parsed.text || ''),
+    };
+    this.cache.set(uid, msg);
+    this.status.lastMessageAt = Date.now();
+    this.prune();
+    this.emit('message', msg);
+    return msg;
+  }
+
+  prune() {
+    const cut = Date.now() - RETAIN_MS;
+    for (const [k, m] of this.cache) if (m.ts < cut) this.cache.delete(k);
+  }
+
+  messagesFor(email) {
+    const out = [];
+    for (const m of this.cache.values()) if (m.recipients.includes(email)) out.push(m);
+    return out;
+  }
+
+  allMessages() {
+    return [...this.cache.values()];
+  }
+
+  injectTest({ to, subject, text, html, from, ts }) {
+    const uid = 1000000 + this.cache.size + Math.floor(Math.random() * 100000);
+    return this.ingestParsed({
+      uid,
+      ts: ts || Date.now(),
+      parsed: { from: { value: [{ address: from || 'info@account.netflix.com' }] }, subject, text, html },
+      recipients: [String(to).toLowerCase()],
+    });
+  }
+}
+
+async function testConnection(user, pass) {
+  const client = new ImapFlow({ host: 'imap.gmail.com', port: 993, secure: true, auth: { user, pass }, logger: false });
+  client.on('error', () => {});
+  let timer;
+  try {
+    await Promise.race([
+      (async () => {
+        await client.connect();
+        const lock = await client.getMailboxLock('INBOX');
+        lock.release();
+      })(),
+      new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('Timed out after 20s')), 20000); }),
+    ]);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e && e.responseText ? e.responseText : e.message || String(e) };
+  } finally {
+    clearTimeout(timer);
+    try { client.close(); } catch { /* ignore */ }
+  }
+}
+
+module.exports = { watcher: new Watcher(), testConnection };
