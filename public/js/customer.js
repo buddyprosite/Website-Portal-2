@@ -1,9 +1,8 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var ICON_COPY = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
-  var ICON_OPEN = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 14L20 4M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5"/></svg>';
+  var ICON_COPY = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+  var ICON_OPEN = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 14L20 4M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5"/></svg>';
 
-  var pub = {};
   var watch = null;
   var es = null;
   var pollTimer = null;
@@ -32,20 +31,16 @@
   }
 
   function applyPublic(p) {
-    pub = p;
     document.querySelectorAll('.brandName').forEach(function (e) { e.textContent = p.brand; });
     document.title = p.brand + ' Access Portal';
     $('year').textContent = new Date().getFullYear();
     if (p.supportUrl) {
-      $('support').href = p.supportUrl;
-      $('supportLabel').textContent = p.supportLabel || 'Support';
-      $('support').classList.remove('hidden');
       var tg = /t\.me\/([A-Za-z0-9_]+)/i.exec(p.supportUrl);
       $('ownerBtn').href = p.supportUrl;
       $('ownerLabel').textContent = tg ? '@' + tg[1] : (p.supportLabel || 'Support');
       $('ownerRow').classList.remove('hidden');
     }
-    $('hint').textContent = 'Enter the account email. Details from the last ' + p.windowMinutes + ' minute' + (p.windowMinutes === 1 ? '' : 's') + ' are shown automatically.';
+    $('hint').textContent = 'Showing the last ' + p.windowMinutes + ' minute' + (p.windowMinutes === 1 ? '' : 's');
   }
 
   function stopWatching() {
@@ -69,25 +64,52 @@
       var t = document.createElement('textarea');
       t.value = text;
       t.setAttribute('readonly', '');
-      t.className = 'hidden';
+      t.className = 'offscreen';
       document.body.appendChild(t);
-      t.classList.remove('hidden');
       t.select();
       try { document.execCommand('copy'); done(); } catch (e) { /* ignore */ }
       document.body.removeChild(t);
     }
   }
 
+  function button(label, icon, cls, fn) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn ' + cls;
+    b.innerHTML = icon + '<span></span>';
+    b.querySelector('span').textContent = label;
+    b.addEventListener('click', function () { fn(b); });
+    return b;
+  }
+
+  function clock(ts) {
+    return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  }
+
+  function ago(sec) {
+    if (sec < 60) return sec + 's ago';
+    return Math.floor(sec / 60) + ' min ago';
+  }
+
+  function fmt(ms) {
+    var s = Math.max(0, Math.round(ms / 1000));
+    return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+  }
+
   function makeCard(r) {
+    var isLink = r.shows !== 'code';
     var el = document.createElement('div');
-    el.className = 'card new';
+    el.className = 'card new' + (isLink ? ' big' : '');
     setTimeout(function () { el.classList.remove('new'); }, 1600);
+
     var line = document.createElement('div');
     line.className = 'line';
     var left = document.createElement('div');
+    left.className = 'left';
+
     var lb = document.createElement('div');
     lb.className = 'lb';
-    lb.textContent = r.option;
+    lb.appendChild(document.createTextNode(r.option));
     if (!firstLoad) {
       var tag = document.createElement('span');
       tag.className = 'newtag';
@@ -96,9 +118,11 @@
       setTimeout(function () { tag.remove(); }, 5000);
     }
     left.appendChild(lb);
+
     var acts = document.createElement('div');
     acts.className = 'acts';
-    if (r.shows === 'code') {
+
+    if (!isLink) {
       var code = document.createElement('div');
       code.className = 'code';
       r.value.split('').forEach(function (ch, i) {
@@ -109,46 +133,44 @@
         code.appendChild(s);
       });
       left.appendChild(code);
-      acts.appendChild(button('Copy code', ICON_COPY, function (b) { copyText(r.value, b, 'Copy code'); }));
+      acts.appendChild(button('Copy code', ICON_COPY, 'ghost sm', function (b) { copyText(r.value, b, 'Copy code'); }));
     } else {
-      acts.appendChild(button('Copy link', ICON_COPY, function (b) { copyText(r.value, b, 'Copy link'); }));
-      var openBtn = button('Open', ICON_OPEN, function () { window.open(r.value, '_blank', 'noopener,noreferrer'); });
+      var title = document.createElement('div');
+      title.className = 'ttl';
+      title.textContent = 'Your link is ready';
+      left.appendChild(title);
+      acts.appendChild(button('Copy link', ICON_COPY, 'ghost', function (b) { copyText(r.value, b, 'Copy link'); }));
+      var openBtn = button('Open', ICON_OPEN, 'solid', function () { window.open(r.value, '_blank', 'noopener,noreferrer'); });
       if (!firstLoad) openBtn.classList.add('attn');
       acts.appendChild(openBtn);
     }
+
     var meta = document.createElement('div');
-    meta.className = 'muted sm';
+    meta.className = 'tm';
+    var when = document.createElement('b');
+    when.textContent = clock(r.ts);
+    var rest = document.createElement('span');
+    meta.appendChild(when);
+    meta.appendChild(rest);
     left.appendChild(meta);
+
     line.appendChild(left);
     line.appendChild(acts);
     el.appendChild(line);
+
     var bar = document.createElement('div');
     bar.className = 'bar';
     var fill = document.createElement('i');
     bar.appendChild(fill);
     el.appendChild(bar);
-    return { el: el, meta: meta, fill: fill };
-  }
-
-  function button(label, icon, fn) {
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'btn ghost sm';
-    b.innerHTML = icon + '<span></span>';
-    b.querySelector('span').textContent = label;
-    b.addEventListener('click', function () { fn(b); });
-    return b;
-  }
-
-  function fmt(ms) {
-    var s = Math.max(0, Math.round(ms / 1000));
-    return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+    return { el: el, rest: rest, fill: fill };
   }
 
   function renderEmpty() {
     var box = $('results');
     var has = box.querySelector('.card');
     var empty = box.querySelector('.empty');
+    $('secLabel').classList.toggle('hidden', !has);
     if (!has && !empty) {
       var e = document.createElement('div');
       e.className = 'empty';
@@ -159,42 +181,48 @@
 
   function render(snap) {
     var box = $('results');
+    var list = snap.results || [];
     var seen = {};
-    (snap.results || []).forEach(function (r) {
-      seen[r.key] = true;
-      var c = cards[r.key];
-      if (c && c.id !== r.id) { c.el.remove(); delete cards[r.key]; c = null; }
+    list.forEach(function (r) { seen[r.id] = true; });
+    Object.keys(cards).forEach(function (id) {
+      if (!seen[id]) { cards[id].el.remove(); delete cards[id]; }
+    });
+    var empty = box.querySelector('.empty');
+    if (empty && list.length) empty.remove();
+    var firstOfType = {};
+    list.forEach(function (r) {
+      r.older = !!firstOfType[r.key];
+      firstOfType[r.key] = true;
+    });
+    for (var i = list.length - 1; i >= 0; i--) {
+      var r = list[i];
+      var c = cards[r.id];
       if (!c) {
         c = makeCard(r);
-        c.id = r.id;
         c.windowMs = r.expiresAt - r.ts;
-        cards[r.key] = c;
-        var empty = box.querySelector('.empty');
-        if (empty) empty.remove();
-        box.insertBefore(c.el, box.firstChild);
+        cards[r.id] = c;
+        var next = i + 1 < list.length ? cards[list[i + 1].id] : null;
+        box.insertBefore(c.el, next ? next.el : null);
       }
       c.ts = r.ts;
       c.expiresAt = r.expiresAt;
-    });
-    Object.keys(cards).forEach(function (k) {
-      if (!seen[k]) { cards[k].el.remove(); delete cards[k]; }
-    });
+      c.el.classList.toggle('old', r.older);
+    }
     renderEmpty();
     tick();
   }
 
   function tick() {
     var now = Date.now() + skew;
-    Object.keys(cards).forEach(function (k) {
-      var c = cards[k];
+    Object.keys(cards).forEach(function (id) {
+      var c = cards[id];
       var left = c.expiresAt - now;
       if (left <= 0) {
         c.el.classList.add('leaving');
-        var key = k;
-        setTimeout(function () { if (cards[key] === c) { c.el.remove(); delete cards[key]; renderEmpty(); } }, 400);
+        setTimeout(function () { if (cards[id] === c) { c.el.remove(); delete cards[id]; renderEmpty(); } }, 400);
         return;
       }
-      c.meta.textContent = 'Received ' + Math.max(0, Math.round((now - c.ts) / 1000)) + 's ago · hides in ' + fmt(left);
+      c.rest.textContent = ' \u00b7 ' + ago(Math.max(0, Math.round((now - c.ts) / 1000))) + ' \u00b7 hides in ' + fmt(left);
       c.fill.style.width = Math.min(100, (left / c.windowMs) * 100) + '%';
     });
   }
@@ -202,6 +230,7 @@
   function clearCards() {
     cards = {};
     $('results').innerHTML = '';
+    $('secLabel').classList.add('hidden');
   }
 
   function onSnap(snap) {
